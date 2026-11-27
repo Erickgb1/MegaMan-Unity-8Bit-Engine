@@ -211,16 +211,21 @@ public class PlWpDt_PharaohShot : Pl_WeaponData {
         // Prevents the player from moving
         // and puts them in a throwing animation.
         owner.canMove = false;
-        owner.body.gravityScale = 1.0f;
+        owner.SetGravity(0.0f, owner.gravityInverted);
         owner.body.velocity = Vector2.zero;
         owner.throwTime = 0.1f;
         yield return null;
+
+        if (owner.state == Player.PlayerStates.Climb)
+            owner.SetState(Player.PlayerStates.Normal);
+        else
+            owner.SetGravity(1.0f, owner.gravityInverted);
 
         // Each shot is a simple big shot, with a small delay between shots.
         for (int i = 0; i < 3; i++)
         {
             // Sets the velocity, position and orientation of each shot.
-            owner.body.velocity = -owner.right * 70.0f + owner.up * 100.0f;
+            owner.body.velocity = (-owner.right * 70.0f + owner.up * 100.0f) / owner.body.mass;
             Pl_Shot newShot = Object.Instantiate(Resources.Load<Pl_Shot>("Prefabs/PlayerWeapons/PharaohShotPowered"));
             newShot.transform.position = owner.transform.position + offset;
             if (shootLeft)
@@ -235,8 +240,11 @@ public class PlWpDt_PharaohShot : Pl_WeaponData {
         }
 
         // Lets the player move again.
-        owner.canMove = true;
-        owner.body.gravityScale = 1.0f;
+        if (owner != null && !owner.body.isKinematic)
+        {
+            owner.canMove = true;
+            owner.SetGravity(owner.state == Player.PlayerStates.Climb ? 0.0f : 1.0f, owner.gravityInverted);
+        }
     }
 
 }
