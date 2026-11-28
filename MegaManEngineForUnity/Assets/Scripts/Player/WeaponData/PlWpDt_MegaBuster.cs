@@ -184,7 +184,7 @@ public class PlWpDt_MegaBuster : Pl_WeaponData
     {
         // The Double Gear charged shot needs the player to freeze until both shots are shot.
         owner.canMove = false;
-        owner.gravityScale = 0.0f;
+        owner.SetGravity(0.0f, owner.gravityInverted);
         owner.body.velocity = Vector2.zero;
 
         // Shoots the first shot.
@@ -204,7 +204,10 @@ public class PlWpDt_MegaBuster : Pl_WeaponData
         yield return new WaitForSecondsRealtime(0.05f);
 
         // Adds some knockback to the player.
-        owner.gravityScale = 100.0f;
+        if (owner.state == Player.PlayerStates.Climb)
+            owner.SetState(Player.PlayerStates.Normal);
+        else
+            owner.SetGravity(1.0f, owner.gravityInverted);
         owner.body.velocity = (-owner.right * 70.0f + owner.up * 200.0f) / owner.body.mass;
 
         // Shoots the second shot.
@@ -221,8 +224,12 @@ public class PlWpDt_MegaBuster : Pl_WeaponData
 
         yield return new WaitForSecondsRealtime(0.35f);
 
-        // The player can move again.
-        owner.canMove = true;
+        // The player can move again if not frozen by a transition.
+        if (owner != null && !owner.body.isKinematic)
+        {
+            owner.canMove = true;
+            owner.SetGravity(owner.state == Player.PlayerStates.Climb ? 0.0f : 1.0f, owner.gravityInverted);
+        }
     }
 
 }

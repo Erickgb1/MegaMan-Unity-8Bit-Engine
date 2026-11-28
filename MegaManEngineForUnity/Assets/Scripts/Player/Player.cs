@@ -144,6 +144,12 @@ public class Player : MonoBehaviour
 
     // Not used for charging anymore, but it has a minor role.
     protected float chargeKeyHold = 0f;
+    private bool prevWeaponSwitchHeld = false;
+    private int prevWeaponSwitchAxis = 0;
+    private bool weaponSwitchBothHeld = false;
+    private bool prevGearSwitchHeld = false;
+    private int prevGearSwitchAxis = 0;
+    private bool gearSwitchBothHeld = false;
     [System.NonSerialized]
     public float shootTime = 0f;
     [System.NonSerialized]
@@ -536,9 +542,14 @@ public class Player : MonoBehaviour
                     otherBody.GetComponent<Bo_Roll3D>().hitPlayer = true;
             }
             // If in contact with a Boss Door, go through it.
-            else if (otherBody.GetComponent<Stage_BossDoor>())
+            else if (otherBody.GetComponent<Stage_BossDoor>() && canMove)
             {
-                StartCoroutine(otherBody.GetComponent<Stage_BossDoor>().moveThroughDoorlessRoom(this));
+                Stage_BossDoor door = otherBody.GetComponent<Stage_BossDoor>();
+                if (door.CheckForEmptySpace(this, true))
+                {
+                    SetGear(false, false);
+                    StartCoroutine(door.moveThroughDoorlessRoom(this));
+                }
             }
             // If in contact with a Gravity Switch, switch the gravity appropriately.
             else if (otherBody.GetComponent<Stage_GravitySwitch>())
@@ -566,7 +577,16 @@ public class Player : MonoBehaviour
         Rigidbody2D otherBody = collider.attachedRigidbody;
         if (otherBody != null)
         {
-            if (otherBody.GetComponent<Stage_WindZone>() != null)
+            if (otherBody.GetComponent<Stage_BossDoor>() != null && canMove)
+            {
+                Stage_BossDoor door = otherBody.GetComponent<Stage_BossDoor>();
+                if (door.CheckForEmptySpace(this, true))
+                {
+                    SetGear(false, false);
+                    StartCoroutine(door.moveThroughDoorlessRoom(this));
+                }
+            }
+            else if (otherBody.GetComponent<Stage_WindZone>() != null)
             {
                 Stage_WindZone zone = otherBody.GetComponent<Stage_WindZone>();
                 windVector += zone.direction.normalized * zone.strength * Time.fixedDeltaTime;
@@ -658,7 +678,7 @@ public class Player : MonoBehaviour
                         Physics2D.OverlapPoint(transform.position + _center - up * height * 0.6f, 1 << 10))
             {
                 transform.position = new Vector3(Mathf.Round((transform.position.x - 8.0f) / 16.0f) * 16.0f + 8.0f,
-                    transform.position.y - height * 0.6f, transform.position.z);
+                    transform.position.y - up.y * height * 0.6f, transform.position.z);
                 SetState(PlayerStates.Climb);
             }
         }
@@ -686,50 +706,68 @@ public class Player : MonoBehaviour
             currentWeapon.Update();
 
             // Switch weapons.
-            if (Input.GetButtonDown("WeaponSwitch"))
+            bool weaponBtn = Input.GetButton("WeaponSwitch");
+            int weaponAxis = Mathf.RoundToInt(Input.GetAxisRaw("WeaponSwitch"));
+
+            if (!weaponBtn)
             {
-                if (Input.GetAxis("WeaponSwitch") == 0)
+                weaponSwitchBothHeld = false;
+            }
+            else if (weaponAxis == 0)
+            {
+                if (!weaponSwitchBothHeld)
                 {
+                    weaponSwitchBothHeld = true;
                     SetWeapon(0);
                 }
-                else
-                {
-                    currentWeaponIndex += Mathf.RoundToInt(Input.GetAxisRaw("WeaponSwitch"));
-
-                    if (currentWeaponIndex < 0)
-                        currentWeaponIndex = (int)weaponList.Count - 1;
-                    else if (currentWeaponIndex >= (int)weaponList.Count)
-                        currentWeaponIndex = 0;
-
-                    if (currentWeapon != null)
-                        currentWeapon.Cancel();
-                    SetWeapon(currentWeaponIndex);
-                }
             }
+            else if (!weaponSwitchBothHeld && (!prevWeaponSwitchHeld || prevWeaponSwitchAxis != weaponAxis))
+            {
+                int nextWeaponIndex = currentWeaponIndex + weaponAxis;
+
+                if (nextWeaponIndex < 0)
+                    nextWeaponIndex = weaponList.Count - 1;
+                else if (nextWeaponIndex >= weaponList.Count)
+                    nextWeaponIndex = 0;
+
+                SetWeapon(nextWeaponIndex);
+            }
+
+            prevWeaponSwitchHeld = weaponBtn;
+            prevWeaponSwitchAxis = weaponAxis;
         }
 
 
         // If the gears can be used and they are not burnt out,
-        // handle Double Gear. Still needs to be improved a bit.
-        if (!gearRecovery && gearAvailable)
+        // handle Double Gear.
+        bool gearBtn = Input.GetButton("GearSwitch");
+        int gearAxis = Mathf.RoundToInt(Input.GetAxisRaw("GearSwitch"));
+
+        if (!gearBtn)
         {
-            // If Power Gear key is held, then it goes Double Gear. If not, Speed Gear.
-            if (Input.GetButtonDown("GearSwitch") && Input.GetAxisRaw("GearSwitch") <= 0)
+            gearSwitchBothHeld = false;
+        }
+        else if (!gearRecovery && gearAvailable)
+        {
+            if (gearAxis == 0)
             {
-                if (Input.GetAxisRaw("GearSwitch") == 0 && !gearActive_Speed)
+                if (!gearSwitchBothHeld)
+                {
+                    gearSwitchBothHeld = true;
                     SetGear(true, true);
-                else
-                    SetGear(!gearActive_Speed, false);
+                }
             }
-            // If Speed Gear key is held, then it goes Double Gear. If not, Power Gear.
-            if (Input.GetButtonDown("GearSwitch") && Input.GetAxisRaw("GearSwitch") >= 0)
+            else if (!gearSwitchBothHeld && (!prevGearSwitchHeld || prevGearSwitchAxis != gearAxis))
             {
-                if (Input.GetAxisRaw("GearSwitch") == 0 && !gearActive_Power)
-                    SetGear(true, true);
-                else
+                if (gearAxis < 0)
+                    SetGear(!gearActive_Speed, false);
+                else if (gearAxis > 0)
                     SetGear(false, !gearActive_Power);
             }
         }
+
+        prevGearSwitchHeld = gearBtn;
+        prevGearSwitchAxis = gearAxis;
 
     }
     protected virtual void HandleInput_Technical()
@@ -768,6 +806,10 @@ public class Player : MonoBehaviour
             // If the pause menu button is pressed, does everything that needs to be done for the game to be paused.
             if (Input.GetButtonDown("Start") && canMove)
             {
+                chargeKeyHold = 0f;
+                if (audioWeapon != null)
+                    audioWeapon.Stop();
+
                 GameManager.globalTimeScale = Time.timeScale;
                 Time.timeScale = 0.0f;
                 paused = true;
@@ -1330,6 +1372,18 @@ public class Player : MonoBehaviour
                 break;
         }
     }
+    public void CancelSlide()
+    {
+        if (slideTime > 0f && canStand)
+        {
+            slideTime = 0f;
+            if (slideCol != null)
+                slideCol.enabled = false;
+            if (normalCol != null)
+                normalCol.enabled = true;
+        }
+        dashing = false;
+    }
     public void CanMove(bool _canMove)
     {
         // Freezes the player.
@@ -1367,13 +1421,11 @@ public class Player : MonoBehaviour
         if (inverted != gravityInverted)
             Dismount();
 
-        // The collider of the player needs to be considered when the player flips,
-        // not the center of the player themselves.
-        if (inverted)
-            anim.transform.localPosition = center * 2.0f;
-        else
-            anim.transform.localPosition = Vector3.zero;
+        // Aligns the player sprite and root collider with the current gravity direction.
+        anim.transform.localPosition = Vector3.zero;
         anim.transform.localScale = new Vector3(anim.transform.localScale.x, inverted ? -1 : 1, anim.transform.localScale.z);
+        if (normalCol != null && !normalCol.transform.IsChildOf(anim.transform))
+            normalCol.offset = new Vector2(center.x, center.y * (inverted ? -1 : 1));
 
         // Gravity doesn't work as intended when the timeScales are not normal.
         magnitude *= timeScale * timeScale;

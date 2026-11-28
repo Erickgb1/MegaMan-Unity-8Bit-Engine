@@ -47,7 +47,9 @@ public class Menu_Pause : Menu
         }
 
         // The active item in each section.
-        selectIndex_Weapon = new Vector3Int(owner.currentWeaponIndex % 2, owner.currentWeaponIndex / 2, 0);
+        int startWeaponY = owner.currentWeaponIndex / 2;
+        int startWeaponZ = Mathf.Max(0, startWeaponY - 5);
+        selectIndex_Weapon = new Vector3Int(owner.currentWeaponIndex % 2, startWeaponY, startWeaponZ);
         selectIndex_Player = Vector3Int.zero;
         selectIndex_RecItems = Vector3Int.zero;
         selectIndex_UtItems = Vector3Int.zero;
@@ -150,9 +152,12 @@ public class Menu_Pause : Menu
                     newPlayer.useIntro = false;
                     owner = newPlayer;
 
+                    if (oldPlayer.currentWeapon != null)
+                        oldPlayer.currentWeapon.Cancel();
+
                     newPlayer.RefreshWeaponList();
                     newPlayer.health = oldPlayer.health;
-                    newPlayer.SetWeapon(oldPlayer.currentWeaponIndex);
+                    newPlayer.SetWeapon(oldPlayer.currentWeaponIndex, true);
                     foreach (Pl_WeaponData wpn in Pl_WeaponData.WeaponList)
                         wpn.owner = newPlayer;
 
@@ -226,6 +231,8 @@ public class Menu_Pause : Menu
     /// </summary>
     private void InputWeapon()
     {
+        int maxRow = Mathf.Max(0, (owner.weaponList.Count - 1) / 2);
+
         if (Mathf.RoundToInt(Input.GetAxisRaw("Vertical")) != 0 && inputCooldown <= 0.0f)
         {
             lastInput = new Vector2(Mathf.Round(Input.GetAxisRaw("Horizontal")),
@@ -239,7 +246,7 @@ public class Menu_Pause : Menu
                 mode = SelectModes.Players;
                 return;
             }
-            else if (Input.GetAxisRaw("Vertical") < 0 && selectIndex_Weapon.y * 2 + selectIndex_Weapon.x >= owner.weaponList.Count - 2)
+            else if (Input.GetAxisRaw("Vertical") < 0 && selectIndex_Weapon.y >= maxRow)
             {
                 if (selectIndex_Weapon.x == 0)
                     mode = SelectModes.RecoveryItems;
@@ -255,15 +262,21 @@ public class Menu_Pause : Menu
                            Mathf.Round(Input.GetAxisRaw("Vertical")));
             inputCooldown = 0.25f;
 
-            selectIndex_Weapon.x += Input.GetAxisRaw("Horizontal") > 0 ? 1 : -1;
+            int targetX = Mathf.Clamp(selectIndex_Weapon.x + (Input.GetAxisRaw("Horizontal") > 0 ? 1 : -1), 0, 1);
+            if (selectIndex_Weapon.y * 2 + targetX >= owner.weaponList.Count)
+                targetX = 0;
 
-            owner.audioStage.PlaySound(owner.SFXLibrary.menuMove, true);
+            if (targetX != selectIndex_Weapon.x)
+            {
+                selectIndex_Weapon.x = targetX;
+                owner.audioStage.PlaySound(owner.SFXLibrary.menuMove, true);
+            }
         }
 
         if (selectIndex_Weapon.y < 0)
             selectIndex_Weapon.y = 0;
-        else if (selectIndex_Weapon.y > (owner.weaponList.Count + 1) / 2)
-            selectIndex_Weapon.y = (owner.weaponList.Count + 1) / 2;
+        else if (selectIndex_Weapon.y > maxRow)
+            selectIndex_Weapon.y = maxRow;
 
         if (selectIndex_Weapon.y - selectIndex_Weapon.z < 0)
             selectIndex_Weapon.z = selectIndex_Weapon.y;
@@ -319,7 +332,14 @@ public class Menu_Pause : Menu
             inputCooldown = 0.25f;
 
             if (Input.GetAxisRaw("Vertical") > 0)
+            {
                 mode = SelectModes.Weapons;
+                int maxRow = Mathf.Max(0, (owner.weaponList.Count - 1) / 2);
+                selectIndex_Weapon.x = 0;
+                selectIndex_Weapon.y = maxRow;
+                if (selectIndex_Weapon.y - selectIndex_Weapon.z >= 6)
+                    selectIndex_Weapon.z = selectIndex_Weapon.y - 5;
+            }
             else
                 mode = SelectModes.LowerText;
 
@@ -354,7 +374,14 @@ public class Menu_Pause : Menu
             inputCooldown = 0.25f;
 
             if (Input.GetAxisRaw("Vertical") > 0)
+            {
                 mode = SelectModes.Weapons;
+                int maxRow = Mathf.Max(0, (owner.weaponList.Count - 1) / 2);
+                selectIndex_Weapon.x = (maxRow * 2 + 1 < owner.weaponList.Count) ? 1 : 0;
+                selectIndex_Weapon.y = maxRow;
+                if (selectIndex_Weapon.y - selectIndex_Weapon.z >= 6)
+                    selectIndex_Weapon.z = selectIndex_Weapon.y - 5;
+            }
             else
                 mode = SelectModes.LowerText;
 
@@ -564,7 +591,7 @@ public class Menu_Pause : Menu
 
                     for (int i = 0; i < weapon.maxWeaponEnergy; i++)
                     {
-                        icon = (weapon.weaponEnergy >= i ? weapon.menuBarFull : weapon.menuBarEmpty);
+                        icon = (weapon.weaponEnergy > i ? weapon.menuBarFull : weapon.menuBarEmpty);
                         GUI.DrawTextureWithTexCoords(new Rect(cmrBase.x + 4.25f * blockSize + x * 5.0f * blockSize + i * 0.125f * blockSize,
                                                               cmrBase.y + 4.0f * blockSize + (y - selectIndex_Weapon.z) * 1.0f * blockSize,
                                                               0.125f * blockSize,

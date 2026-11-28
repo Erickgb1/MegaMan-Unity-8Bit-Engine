@@ -58,8 +58,8 @@ public class PlWp_RushCoil : MonoBehaviour
         {
             UseCoil();
             madeContact = true;
-			bool gravityFlip = body.GetComponent<Player>().gravityInverted;
-            body.velocity = new Vector2(body.velocity.x, jumpForce * (gravityFlip ? -1 : 1));
+            bool gravityFlip = body.GetComponent<Player>().gravityInverted;
+            body.velocity = new Vector2(body.velocity.x, jumpForce * (gravityFlip ? -1 : 1) / body.mass);
         }
     }
 

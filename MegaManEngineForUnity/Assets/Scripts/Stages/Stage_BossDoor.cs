@@ -53,14 +53,33 @@ public class Stage_BossDoor : MonoBehaviour {
             }
         }
     }
-    public bool CheckForEmptySpace(Player contact)
+    public bool CheckForEmptySpace(Player contact, bool doorless = false)
     {
-        float moveRightMult = Vector2.Angle(transform.right, contact.transform.position - transform.position) > 90 ? 1.0f : -1.0f;
-        float moveDistance = contact.width * 2.0f + doorWidth * 16.0f;
+        if (contact == null)
+            return false;
 
-        return Physics2D.OverlapBox(contact.transform.position + transform.right * moveDistance * moveRightMult,
-                                    new Vector2(contact.width, contact.height),
-                                    0, 1 << 8) == null;
+        float moveRightMult = Vector2.Angle(transform.right, contact.transform.position - transform.position) > 90 ? 1.0f : -1.0f;
+        float moveDistance = doorless ? (contact.width * 3.0f) : (contact.width * 2.0f + doorWidth * 16.0f);
+
+        Vector2 startPos = contact.transform.position + contact._center;
+        Vector2 boxSize = new Vector2(contact.width * 0.9f, contact.height * 0.9f);
+        Vector2 moveDir = (Vector2)(transform.right * moveRightMult);
+
+        RaycastHit2D[] hits = Physics2D.BoxCastAll(startPos, boxSize, 0f, moveDir, moveDistance, 1 << 8);
+        foreach (RaycastHit2D hit in hits)
+        {
+            if (hit.collider != null && !hit.collider.transform.IsChildOf(transform))
+                return false;
+        }
+
+        Collider2D[] endCols = Physics2D.OverlapBoxAll(startPos + moveDir * moveDistance, boxSize, 0f, 1 << 8);
+        foreach (Collider2D col in endCols)
+        {
+            if (col != null && !col.transform.IsChildOf(transform))
+                return false;
+        }
+
+        return true;
     }
     /// <summary>
     /// Moves the player through the boss doors.
@@ -70,7 +89,7 @@ public class Stage_BossDoor : MonoBehaviour {
     /// <returns></returns>
     public IEnumerator moveThroughDoors(Player contact)
     {
-        if (isActive || GameManager.bossesActive > 0)
+        if (isActive || GameManager.bossesActive > 0 || !CheckForEmptySpace(contact, false))
             yield break;
 
         float moveRightMult = Vector2.Angle(transform.right, contact.transform.position - transform.position) > 90 ? 1.0f : -1.0f;
@@ -79,6 +98,7 @@ public class Stage_BossDoor : MonoBehaviour {
 
         isActive = true;
         GameManager.roomFinishedLoading = false;
+        contact.CancelSlide();
         contact.body.velocity = new Vector2(contact.body.velocity.x, -1);
 
         if (Player.instance != null)
@@ -126,8 +146,9 @@ public class Stage_BossDoor : MonoBehaviour {
 
         while (moveDistance > 0.0f)
         {
-            contact.transform.position += transform.right * 32.0f * Time.unscaledDeltaTime * moveRightMult;
-            moveDistance -= 32.0f * Time.unscaledDeltaTime;
+            float step = Mathf.Min(moveDistance, 32.0f * Time.unscaledDeltaTime);
+            contact.transform.position += transform.right * step * moveRightMult;
+            moveDistance -= step;
             yield return null;
         }
 
@@ -171,7 +192,7 @@ public class Stage_BossDoor : MonoBehaviour {
 
     public IEnumerator moveThroughDoorlessRoom(Player contact)
     {
-        if (isActive)
+        if (isActive || !CheckForEmptySpace(contact, true))
             yield break;
 
         float moveRightMult = Vector2.Angle(transform.right, contact.transform.position - transform.position) > 90 ? 1.0f : -1.0f;
@@ -187,6 +208,7 @@ public class Stage_BossDoor : MonoBehaviour {
 
         isActive = true;
         GameManager.roomFinishedLoading = false;
+        contact.CancelSlide();
         contact.body.velocity = new Vector2(contact.body.velocity.x, -1);
 
         if (Player.instance != null)
@@ -220,8 +242,9 @@ public class Stage_BossDoor : MonoBehaviour {
 
         while (moveDistance > 0.0f)
         {
-            contact.transform.position += transform.right * 32.0f * Time.unscaledDeltaTime * moveRightMult;
-            moveDistance -= 32.0f * Time.unscaledDeltaTime;
+            float step = Mathf.Min(moveDistance, 32.0f * Time.unscaledDeltaTime);
+            contact.transform.position += transform.right * step * moveRightMult;
+            moveDistance -= step;
             yield return null;
         }
 
